@@ -1,129 +1,93 @@
-import { useNavigate } from 'react-router-dom';
-import { useAuth } from '../../context/AuthContext';
-import BuyerLayout from '../../components/BuyerLayout';
+import { useState, useEffect } from 'react';
+import { useApi } from '../../hooks/useApi';
+import { Link } from 'react-router-dom';
 
-const menuItems = [
-  { label: 'Available Batches', path: '/buyer/available', desc: 'Browse certified batches for purchase', icon: '📦', color: '#1a1a2e' },
-  { label: 'My Offers', path: '/buyer/offers', desc: 'View submitted offers and status', icon: '💼', color: '#0f3460' },
-  { label: 'Purchased', path: '/buyer/purchased', desc: 'History of completed purchases', icon: '✅', color: '#e94560' },
-];
+export default function BuyerDashboard() {
+  const api = useApi();
+  const [available, setAvailable] = useState([]);
+  const [loading, setLoading]     = useState(true);
 
-function BuyerDashboard() {
-  const navigate = useNavigate();
-  const { user } = useAuth();
+  useEffect(() => {
+    async function load() {
+      try {
+        const seasons = await api.get('/api/seasons');
+        const open = seasons?.find(s => s.status === 'OPEN');
+        if (open) {
+          const b = await api.get(`/api/purchases/available/${open.seasonID}`);
+          setAvailable(b || []);
+        }
+      } catch (err) {
+        console.error(err);
+      } finally {
+        setLoading(false);
+      }
+    }
+    load();
+  }, []);
+
+  if (loading) return <div className="text-gray-500">Loading...</div>;
 
   return (
-    <BuyerLayout title="Dashboard">
-      <div style={{
-        background: 'linear-gradient(135deg, #1a1a2e 0%, #0f3460 50%, #e94560 100%)',
-        borderRadius: '20px',
-        padding: '30px',
-        color: 'white',
-        marginBottom: '30px',
-        boxShadow: '0 10px 30px rgba(26, 26, 46, 0.3)',
-        position: 'relative',
-        overflow: 'hidden'
-      }}>
-        <div style={{
-          position: 'absolute',
-          top: '-20px',
-          right: '-20px',
-          width: '80px',
-          height: '80px',
-          background: 'rgba(255,255,255,0.1)',
-          borderRadius: '50%'
-        }}></div>
-        <div style={{
-          position: 'absolute',
-          bottom: '-15px',
-          left: '-15px',
-          width: '50px',
-          height: '50px',
-          background: 'rgba(255,255,255,0.1)',
-          borderRadius: '50%'
-        }}></div>
-        <h2 style={{ margin: 0, fontSize: '28px', fontWeight: '700', textShadow: '0 2px 4px rgba(0,0,0,0.2)' }}>
-          Buyer Dashboard
-        </h2>
-        <p style={{ margin: '8px 0 0', opacity: 0.9, fontSize: '16px' }}>
-          Welcome, {user?.username}
-        </p>
+    <div>
+      <h1 className="page-header">Buyer Dashboard</h1>
+
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+        <div className="stat-card border-l-4 border-yellow-400">
+          <p className="text-xs text-gray-500">Available Batches</p>
+          <p className="text-3xl font-bold text-yellow-700">{available.length}</p>
+          <Link to="/buyer/available" className="text-xs text-coop-600 hover:underline mt-1">
+            View all →
+          </Link>
+        </div>
+        <div className="stat-card border-l-4 border-coop-400">
+          <p className="text-xs text-gray-500">Total AA kg Available</p>
+          <p className="text-3xl font-bold text-coop-700">
+            {available.reduce((s, b) => s + b.aaKg, 0).toFixed(1)}
+          </p>
+        </div>
+        <div className="stat-card border-l-4 border-coffee-400">
+          <p className="text-xs text-gray-500">Total AB kg Available</p>
+          <p className="text-3xl font-bold text-coffee-700">
+            {available.reduce((s, b) => s + b.abKg, 0).toFixed(1)}
+          </p>
+        </div>
       </div>
 
-      <div style={{
-        display: 'grid',
-        gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))',
-        gap: '20px'
-      }}>
-        {menuItems.map((item) => (
-          <div
-            key={item.path}
-            onClick={() => navigate(item.path)}
-            style={{
-              background: 'white',
-              borderRadius: '16px',
-              padding: '24px',
-              cursor: 'pointer',
-              boxShadow: '0 4px 20px rgba(0,0,0,0.08)',
-              border: `2px solid ${item.color}20`,
-              transition: 'all 0.3s ease',
-              position: 'relative',
-              overflow: 'hidden'
-            }}
-            onMouseOver={e => {
-              e.currentTarget.style.transform = 'translateY(-5px)';
-              e.currentTarget.style.boxShadow = '0 12px 40px rgba(0,0,0,0.15)';
-              e.currentTarget.style.borderColor = item.color;
-            }}
-            onMouseOut={e => {
-              e.currentTarget.style.transform = 'translateY(0)';
-              e.currentTarget.style.boxShadow = '0 4px 20px rgba(0,0,0,0.08)';
-              e.currentTarget.style.borderColor = `${item.color}20`;
-            }}
-          >
-            <div style={{
-              fontSize: '40px',
-              marginBottom: '16px',
-              textAlign: 'center'
-            }}>
-              {item.icon}
-            </div>
-            <div style={{
-              fontWeight: '700',
-              color: '#1a1a2e',
-              fontSize: '18px',
-              marginBottom: '10px',
-              textAlign: 'center'
-            }}>
-              {item.label}
-            </div>
-            <div style={{
-              fontSize: '14px',
-              color: '#666',
-              lineHeight: '1.5',
-              textAlign: 'center'
-            }}>
-              {item.desc}
-            </div>
-            <div style={{
-              position: 'absolute',
-              bottom: '0',
-              left: '0',
-              width: '100%',
-              height: '4px',
-              background: `linear-gradient(90deg, ${item.color}, ${item.color}80)`,
-              transform: 'scaleX(0)',
-              transition: 'transform 0.3s ease',
-              transformOrigin: 'left'
-            }}
-            onMouseOver={(e) => e.currentTarget.style.transform = 'scaleX(1)'}
-            onMouseOut={(e) => e.currentTarget.style.transform = 'scaleX(0)'}
-            ></div>
+      <div className="card">
+        <h2 className="text-sm font-semibold text-gray-700 mb-4">Certified Batches Available</h2>
+        {available.length === 0 ? (
+          <p className="text-gray-400 text-sm text-center py-8">No certified batches available yet.</p>
+        ) : (
+          <div className="table-container">
+            <table>
+              <thead>
+                <tr>
+                  <th>Batch ID</th>
+                  <th>AA kg</th>
+                  <th>AB kg</th>
+                  <th>C kg</th>
+                  <th>Moisture</th>
+                  <th>Outturn</th>
+                  <th>Cert ID</th>
+                </tr>
+              </thead>
+              <tbody>
+                {available.map(b => (
+                  <tr key={b.batchID}>
+                    <td className="font-medium">{b.batchID}</td>
+                    <td>{b.aaKg}</td>
+                    <td>{b.abKg}</td>
+                    <td>{b.cKg}</td>
+                    <td>{b.moisture}%</td>
+                    <td>{b.outturn}%</td>
+                    <td className="text-xs text-gray-500">{b.certID}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
-        ))}
+        )}
       </div>
-    </BuyerLayout>
+    </div>
   );
 }
-
-export default BuyerDashboard;

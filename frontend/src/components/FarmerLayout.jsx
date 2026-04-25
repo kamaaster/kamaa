@@ -1,122 +1,71 @@
-import { useNavigate, useLocation } from 'react-router-dom';
+import { Outlet, NavLink, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { useTranslation } from 'react-i18next';
-import LanguageSwitcher from './LanguageSwitcher';
 
-const menuItems = [
-  { label: 'My Profile', path: '/farmer/profile' },
-  { label: 'Collection Schedule', path: '/farmer/schedule' },
-  { label: 'My Deliveries', path: '/farmer/deliveries' },
-  { label: 'Factory Stats', path: '/farmer/stats' },
-  { label: 'My Earnings', path: '/farmer/earnings' },
+const nav = [
+  { to: '/farmer',             label: '🏠 Overview',     end: true },
+  { to: '/farmer/deliveries',  label: '🚜 My Deliveries' },
+  { to: '/farmer/batches',     label: '📦 My Batches' },
+  { to: '/farmer/track',       label: '🔍 Track Batch' },
+  { to: '/farmer/earnings',    label: '💰 Earnings' },
+  { to: '/farmer/schedule',    label: '📅 Schedule' },
 ];
 
-function FarmerLayout({ children, title }) {
-  const { user, logout } = useAuth();
+export default function FarmerLayout() {
+  const { auth, logout } = useAuth();
   const navigate = useNavigate();
-  const location = useLocation();
-
-  const handleLogout = () => {
-    logout();
-    navigate('/login');
-  };
+  function handleLogout() { logout(); navigate('/login'); }
 
   return (
-    <div style={{ display: 'flex', minHeight: '100vh', fontFamily: 'sans-serif' }}>
-
-      {/* Sidebar */}
-      <div style={{
-        width: '240px',
-        background: '#2d6a4f',
-        color: 'white',
-        display: 'flex',
-        flexDirection: 'column',
-        flexShrink: 0,
-      }}>
-        {/* Logo */}
-        <div style={{
-          padding: '24px 20px',
-          borderBottom: '1px solid rgba(255,255,255,0.1)'
-        }}>
-          <div style={{ fontSize: '18px', fontWeight: 'bold' }}>Kirinyaga Coffee</div>
-          <div style={{ fontSize: '12px', opacity: 0.7, marginTop: '4px' }}>Farmer Portal</div>
+    <div className="flex flex-col min-h-screen bg-gray-50">
+      <header className="bg-coop-700 text-white px-4 py-3 flex items-center justify-between md:hidden">
+        <div className="flex items-center gap-2">
+          <span className="text-xl">☕</span>
+          <span className="font-bold text-sm">Kirinyaga Farmer</span>
         </div>
+        <button onClick={handleLogout} className="text-coop-200 text-xs">Sign out</button>
+      </header>
 
-        {/* User info */}
-        <div style={{
-          padding: '16px 20px',
-          borderBottom: '1px solid rgba(255,255,255,0.1)'
-        }}>
-          <div style={{ fontSize: '14px', fontWeight: '600' }}>{user?.username}</div>
-          <div style={{ fontSize: '12px', opacity: 0.7 }}>Farmer</div>
-        </div>
-
-        {/* Menu */}
-        <nav style={{ flex: 1, padding: '16px 0' }}>
-          {menuItems.map((item) => (
-            <div
-              key={item.path}
-              onClick={() => navigate(item.path)}
-              style={{
-                padding: '12px 20px',
-                cursor: 'pointer',
-                background: location.pathname === item.path ? 'rgba(255,255,255,0.1)' : 'transparent',
-                borderLeft: location.pathname === item.path ? '3px solid #52b788' : '3px solid transparent',
-                transition: 'all 0.2s',
-              }}
-              onMouseOver={e => e.currentTarget.style.background = 'rgba(255,255,255,0.05)'}
-              onMouseOut={e => e.currentTarget.style.background = location.pathname === item.path ? 'rgba(255,255,255,0.1)' : 'transparent'}
-            >
-              {item.label}
+      <div className="flex flex-1">
+        <aside className="hidden md:flex w-64 bg-coop-700 text-white flex-col">
+          <div className="p-5 border-b border-coop-600">
+            <div className="flex items-center gap-3">
+              <span className="text-2xl">☕</span>
+              <div>
+                <p className="font-bold text-sm">Kirinyaga Farmer</p>
+                <p className="text-coop-300 text-xs">{auth?.username}</p>
+              </div>
             </div>
-          ))}
-        </nav>
+          </div>
+          <nav className="flex-1 p-3 space-y-1">
+            {nav.map(item => (
+              <NavLink key={item.to} to={item.to} end={item.end}
+                className={({ isActive }) =>
+                  `flex items-center gap-2 px-3 py-2 rounded-lg text-sm transition-colors ${
+                    isActive ? 'bg-coop-500 text-white font-medium' : 'text-coop-200 hover:bg-coop-600 hover:text-white'
+                  }`}>
+                {item.label}
+              </NavLink>
+            ))}
+          </nav>
+          <div className="p-4 border-t border-coop-600">
+            <button onClick={handleLogout} className="text-coop-300 hover:text-white text-xs">Sign out →</button>
+          </div>
+        </aside>
 
-        {/* Logout */}
-        <div style={{
-          padding: '16px 20px',
-          borderTop: '1px solid rgba(255,255,255,0.1)'
-        }}>
-          <button
-            onClick={handleLogout}
-            style={{
-              width: '100%',
-              padding: '10px',
-              background: 'transparent',
-              color: 'white',
-              border: '1px solid rgba(255,255,255,0.3)',
-              borderRadius: '6px',
-              cursor: 'pointer',
-              fontSize: '14px',
-            }}
-          >
-            Logout
-          </button>
-        </div>
-      </div>
-
-      {/* Main content */}
-      <div style={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
-        {/* Header */}
-        <header style={{
-          background: 'white',
-          borderBottom: '1px solid #e0e0e0',
-          padding: '16px 24px',
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-        }}>
-          <h1 style={{ margin: 0, fontSize: '20px', color: '#1b4332' }}>{title}</h1>
-          <LanguageSwitcher />
-        </header>
-
-        {/* Content */}
-        <main style={{ flex: 1, padding: '24px', background: '#f8f9fa' }}>
-          {children}
+        <main className="flex-1 overflow-auto">
+          <div className="p-4 md:p-6"><Outlet /></div>
+          <nav className="md:hidden fixed bottom-0 left-0 right-0 bg-white border-t border-gray-200 flex">
+            {nav.map(item => (
+              <NavLink key={item.to} to={item.to} end={item.end}
+                className={({ isActive }) =>
+                  `flex-1 flex flex-col items-center py-2 text-xs ${isActive ? 'text-coop-600 font-medium' : 'text-gray-500'}`}>
+                <span className="text-lg">{item.label.split(' ')[0]}</span>
+                <span>{item.label.split(' ').slice(1).join(' ')}</span>
+              </NavLink>
+            ))}
+          </nav>
         </main>
       </div>
     </div>
   );
 }
-
-export default FarmerLayout;

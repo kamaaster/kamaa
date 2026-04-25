@@ -1,171 +1,99 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { loginUser } from '../services/auth.service';
-import { useTranslation } from 'react-i18next';
-import LanguageSwitcher from '../components/LanguageSwitcher';
+import { API_URL } from '../config';
 
-function Login() {
-  const [username, setUsername] = useState('');
-  const [password, setPassword] = useState('');
-  const [error, setError] = useState('');
-  const [loading, setLoading] = useState(false);
+export default function Login() {
   const { login } = useAuth();
-  const navigate = useNavigate();
-  const { t } = useTranslation();
+  const navigate  = useNavigate();
+  const [form, setForm]     = useState({ username: '', password: '' });
+  const [error, setError]   = useState('');
+  const [loading, setLoading] = useState(false);
 
-  const handleSubmit = async (e) => {
+  async function handleSubmit(e) {
     e.preventDefault();
-    setLoading(true);
     setError('');
+    setLoading(true);
     try {
-      const data = await loginUser(username, password);
-      login({ username: data.username, role: data.role, mspID: data.mspID }, data.token);
-
-      // Redirect based on role
-      if (data.role === 'clerk') navigate('/coop');
-      else if (data.role === 'operator') navigate('/mill');
-      else if (data.role === 'agent') navigate('/buyer');
-      else if (data.role === 'farmer') navigate('/farmer');
+      const res  = await fetch(`${API_URL}/api/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(form),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Login failed');
+      login(data);
+      if (data.role === 'clerk')    navigate('/coop');
+      if (data.role === 'operator') navigate('/mill');
+      if (data.role === 'agent')    navigate('/buyer');
+      if (data.role === 'farmer')   navigate('/farmer');
     } catch (err) {
-      setError(err.response?.data?.error || 'Login failed');
+      setError(err.message);
     } finally {
       setLoading(false);
     }
-  };
+  }
 
   return (
-    <div style={{
-      minHeight: '100vh',
-      display: 'flex',
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: '#f5f5f5',
-      fontFamily: 'Arial, sans-serif'
-    }}>
-      <div style={{
-        backgroundColor: 'white',
-        padding: '40px',
-        borderRadius: '8px',
-        boxShadow: '0 2px 10px rgba(0,0,0,0.1)',
-        width: '100%',
-        maxWidth: '400px',
-        position: 'relative'
-      }}>
-        <div style={{ textAlign: 'center', marginBottom: '30px' }}>
-          <h1 style={{
-            margin: '0',
-            color: '#333',
-            fontSize: '24px',
-            fontWeight: 'bold'
-          }}>
-            Kirinyaga Coffee
-          </h1>
-          <p style={{
-            margin: '10px 0 0 0',
-            color: '#666',
-            fontSize: '14px'
-          }}>
-            Supply Chain Management
-          </p>
+    <div className="min-h-screen bg-gradient-to-br from-coop-800 via-coop-700 to-coffee-700 flex items-center justify-center p-4">
+      <div className="w-full max-w-md">
+        {/* Logo */}
+        <div className="text-center mb-8">
+          <div className="inline-flex items-center justify-center w-20 h-20 bg-white rounded-full shadow-lg mb-4">
+            <span className="text-4xl">☕</span>
+          </div>
+          <h1 className="text-3xl font-bold text-white">Kirinyaga Coffee</h1>
+          <p className="text-coop-200 mt-1">Cooperative Management System</p>
         </div>
 
-        <form onSubmit={handleSubmit}>
-          <div style={{ marginBottom: '20px' }}>
-            <label style={{
-              display: 'block',
-              marginBottom: '5px',
-              color: '#333',
-              fontWeight: '500'
-            }}>
-              Username
-            </label>
-            <input
-              type="text"
-              value={username}
-              onChange={(e) => setUsername(e.target.value)}
-              style={{
-                width: '100%',
-                padding: '12px',
-                border: '1px solid #ddd',
-                borderRadius: '4px',
-                fontSize: '16px',
-                boxSizing: 'border-box'
-              }}
-              placeholder="Enter your username"
-              required
-            />
-          </div>
-
-          <div style={{ marginBottom: '20px' }}>
-            <label style={{
-              display: 'block',
-              marginBottom: '5px',
-              color: '#333',
-              fontWeight: '500'
-            }}>
-              Password
-            </label>
-            <input
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              style={{
-                width: '100%',
-                padding: '12px',
-                border: '1px solid #ddd',
-                borderRadius: '4px',
-                fontSize: '16px',
-                boxSizing: 'border-box'
-              }}
-              placeholder="Enter your password"
-              required
-            />
-          </div>
+        {/* Card */}
+        <div className="bg-white rounded-2xl shadow-2xl p-8">
+          <h2 className="text-xl font-semibold text-gray-800 mb-6">Sign in to your account</h2>
 
           {error && (
-            <div style={{
-              backgroundColor: '#fee',
-              color: '#c33',
-              padding: '10px',
-              borderRadius: '4px',
-              marginBottom: '20px',
-              border: '1px solid #fcc',
-              fontSize: '14px'
-            }}>
+            <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-lg text-red-700 text-sm">
               {error}
             </div>
           )}
 
-          <button
-            type="submit"
-            disabled={loading}
-            style={{
-              width: '100%',
-              padding: '12px',
-              backgroundColor: '#007bff',
-              color: 'white',
-              border: 'none',
-              borderRadius: '4px',
-              fontSize: '16px',
-              fontWeight: '500',
-              cursor: 'pointer'
-            }}
-          >
-            {loading ? 'Signing In...' : 'Sign In'}
-          </button>
-        </form>
+          <form onSubmit={handleSubmit} className="space-y-4">
+            <div>
+              <label className="label">Username</label>
+              <input
+                className="input"
+                placeholder="e.g. coop_clerk or F-001"
+                value={form.username}
+                onChange={e => setForm({ ...form, username: e.target.value })}
+                required
+              />
+            </div>
+            <div>
+              <label className="label">Password</label>
+              <input
+                className="input"
+                type="password"
+                placeholder="Enter your password"
+                value={form.password}
+                onChange={e => setForm({ ...form, password: e.target.value })}
+                required
+              />
+            </div>
+            <button
+              type="submit"
+              className="btn-primary w-full mt-2"
+              disabled={loading}
+            >
+              {loading ? 'Signing in...' : 'Sign In'}
+            </button>
+          </form>
 
-        <div style={{
-          position: 'absolute',
-          top: '20px',
-          right: '20px'
-        }}>
-          <LanguageSwitcher />
+          <div className="mt-6 pt-4 border-t border-gray-100">
+            <p className="text-xs text-gray-400 text-center">
+              Farmers: username = Member ID (e.g. F-001), password = phone number
+            </p>
+          </div>
         </div>
       </div>
     </div>
   );
 }
-
-export default Login;

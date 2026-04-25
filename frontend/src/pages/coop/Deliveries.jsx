@@ -1,115 +1,105 @@
-import { useState } from 'react';
-import { useAuth } from '../../context/AuthContext';
-import CoopLayout from '../../components/CoopLayout';
-import Notification from '../../components/Notification';
-import { recordDelivery, getDeliveriesByBatch } from '../../services/delivery.service';
+import { useState, useEffect } from 'react';
+import { useApi } from '../../hooks/useApi';
 
-function Deliveries() {
-  const { token } = useAuth();
-  const [msg, setMsg] = useState({ text: '', type: '' });
-  const [loading, setLoading] = useState(false);
+export default function Deliveries() {
+  const api = useApi();
+  const [batches, setBatches] = useState([]);
   const [deliveries, setDeliveries] = useState([]);
-  const [searchBatchID, setSearchBatchID] = useState('');
-  const [form, setForm] = useState({ deliveryID: '', batchID: '', farmerID: '', seasonID: '', kg: '', timestamp: '' });
+  const [season, setSeason] = useState(null);
+  const [form, setForm] = useState({ batchID: '', farmerID: '', kg: '' });
+  const [msg, setMsg] = useState('');
+  const [loading, setLoading] = useState(false);
 
-  const inputStyle = { width: '100%', padding: '9px 12px', border: '1px solid #ddd', borderRadius: '6px', fontSize: '14px', boxSizing: 'border-box' };
-  const labelStyle = { display: 'block', marginBottom: '6px', fontWeight: '600', fontSize: '13px', color: '#333' };
-  const btnStyle = { padding: '10px 20px', background: '#2d6a4f', color: 'white', border: 'none', borderRadius: '6px', cursor: 'pointer', fontWeight: '600', fontSize: '14px' };
+  useEffect(() => {
+    async function load() {
+      const seasons = await api.get('/api/seasons');
+      const open = seasons?.find(s => s.status === 'OPEN');
+      if (open) {
+        setSeason(open);
+        const b = await api.get(`/api/batches/season/${open.seasonID}`);
+        const openBatches = (b || []).filter(batch => batch.status === 'OPEN');
+        setBatches(openBatches);
+        if (openBatches.length > 0) {
+          setForm(f => ({ ...f, batchID: openBatches[0].batchID }));
+          const d = await api.get(`/api/deliveries/batch/${openBatches[0].batchID}`);
+          setDeliveries(d || []);
+        }
+      }
+    }
+    load();
+  }, []);
+
+  async function handleBatchChange(batchID) {
+    setForm(f => ({ ...f, batchID }));
+    const d = await api.get(`/api/deliveries/batch/${batchID}`);
+    setDeliveries(d || []);
+  }
 
   async function handleRecord(e) {
-    e.preventDefault();
-    setLoading(true);
+    e.preventDefault(); setLoading(true); setMsg('');
     try {
-      await recordDelivery(token, { ...form, kg: parseFloat(form.kg) });
-      setMsg({ text: `Delivery ${form.deliveryID} recorded — SMS sent to farmer`, type: 'success' });
-      setForm({ deliveryID: '', batchID: '', farmerID: '', seasonID: '', kg: '', timestamp: '' });
-    } catch (err) {
-      setMsg({ text: err.response?.data?.error || 'Failed to record delivery', type: 'error' });
-    } finally { setLoading(false); }
+      await api.post('/api/deliveries', form);
+      setMsg('Delivery recorded!');
+      setForm(f => ({ ...f, farmerID: '', kg: '' }));
+      const d = await api.get(`/api/deliveries/batch/${form.batchID}`);
+      setDeliveries(d || []);
+    } catch (err) { setMsg(`Error: ${err.message}`); }
+    finally { setLoading(false); }
   }
 
-  async function handleSearch(e) {
-    e.preventDefault();
-    try {
-      const res = await getDeliveriesByBatch(token, searchBatchID);
-      const d = res.data.data; setDeliveries(Array.isArray(d) ? d : []);
-      setMsg({ text: '', type: '' });
-    } catch (err) {
-      setMsg({ text: err.response?.data?.error || 'Failed to fetch deliveries', type: 'error' });
-    }
-  }
-
-  const totalKg = deliveries.reduce((sum, d) => sum + d.kg, 0);
+  const totalKg = deliveries.reduce((s, d) => s + d.kg, 0);
 
   return (
-    <CoopLayout title="Deliveries">
-      <Notification message={msg.text} type={msg.type} />
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '20px' }}>
+    <div>
+      <h1 className="page-header">Record Deliveries</h1>
+      {msg && <div className={`mb-4 p-3 rounded-lg text-sm ${msg.startsWith('Error') ? 'bg-red-50 text-red-700' : 'bg-green-50 text-green-700'}`}>{msg}</div>}
 
-        <div style={{ background: 'white', borderRadius: '8px', padding: '24px', boxShadow: '0 1px 4px rgba(0,0,0,0.08)' }}>
-          <h3 style={{ margin: '0 0 16px', color: '#1b4332', fontSize: '16px' }}>Record Delivery</h3>
-          <form onSubmit={handleRecord}>
-            {[
-              { label: 'Delivery ID', key: 'deliveryID', placeholder: 'D-001' },
-              { label: 'Batch ID', key: 'batchID', placeholder: 'B-2024-001' },
-              { label: 'Farmer ID', key: 'farmerID', placeholder: 'F-001' },
-              { label: 'Season ID', key: 'seasonID', placeholder: 'SEASON-2024' },
-              { label: 'Weight (kg)', key: 'kg', placeholder: '200', type: 'number' },
-              { label: 'Timestamp', key: 'timestamp', placeholder: '2024-01-22T08:30:00' },
-            ].map(f => (
-              <div key={f.key} style={{ marginBottom: '12px' }}>
-                <label style={labelStyle}>{f.label}</label>
-                <input style={inputStyle} type={f.type || 'text'} placeholder={f.placeholder}
-                  value={form[f.key]} onChange={e => setForm({ ...form, [f.key]: e.target.value })} required />
-              </div>
-            ))}
-            <button type="submit" style={btnStyle} disabled={loading}>
-              {loading ? 'Recording...' : 'Record Delivery'}
-            </button>
-          </form>
+      <div className="card mb-6">
+        <h2 className="text-sm font-semibold text-gray-700 mb-4">Record Cherry Delivery</h2>
+        <form onSubmit={handleRecord} className="grid md:grid-cols-4 gap-4">
+          <div>
+            <label className="label">Batch</label>
+            <select className="input" value={form.batchID} onChange={e => handleBatchChange(e.target.value)}>
+              {batches.map(b => <option key={b.batchID} value={b.batchID}>{b.batchID}</option>)}
+            </select>
+          </div>
+          <div>
+            <label className="label">Farmer ID</label>
+            <input className="input" placeholder="e.g. F-001" value={form.farmerID}
+              onChange={e => setForm({...form, farmerID: e.target.value})} required />
+          </div>
+          <div>
+            <label className="label">Weight (kg)</label>
+            <input className="input" type="number" step="0.1" placeholder="e.g. 25.5" value={form.kg}
+              onChange={e => setForm({...form, kg: e.target.value})} required />
+          </div>
+          <div className="flex items-end">
+            <button className="btn-primary w-full" disabled={loading}>{loading ? 'Recording...' : 'Record Delivery'}</button>
+          </div>
+        </form>
+      </div>
+
+      <div className="card">
+        <div className="flex justify-between items-center mb-4">
+          <h2 className="text-sm font-semibold text-gray-700">Deliveries — {form.batchID}</h2>
+          <span className="text-sm font-bold text-coop-700">Total: {totalKg.toFixed(1)} kg</span>
         </div>
-
-        <div style={{ background: 'white', borderRadius: '8px', padding: '24px', boxShadow: '0 1px 4px rgba(0,0,0,0.08)' }}>
-          <h3 style={{ margin: '0 0 16px', color: '#1b4332', fontSize: '16px' }}>View Deliveries by Batch</h3>
-          <form onSubmit={handleSearch} style={{ display: 'flex', gap: '8px', marginBottom: '16px' }}>
-            <input style={{ ...inputStyle, flex: 1 }} placeholder="Enter Batch ID" value={searchBatchID}
-              onChange={e => setSearchBatchID(e.target.value)} required />
-            <button type="submit" style={btnStyle}>Search</button>
-          </form>
-
-          {deliveries.length > 0 && (
-            <>
-              <div style={{ background: '#f0fdf4', padding: '10px 14px', borderRadius: '6px', marginBottom: '12px', fontSize: '14px', fontWeight: '600', color: '#1b4332' }}>
-                Total: {deliveries.length} deliveries — {totalKg} kg pooled
-              </div>
-              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px' }}>
-                <thead>
-                  <tr style={{ background: '#f8f9fa' }}>
-                    {['Delivery ID', 'Farmer', 'KG', 'Time'].map(h => (
-                      <th key={h} style={{ padding: '8px 10px', textAlign: 'left', borderBottom: '2px solid #dee2e6', fontWeight: '600' }}>{h}</th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {deliveries.map((d, i) => (
-                    <tr key={i} style={{ borderBottom: '1px solid #f0f0f0' }}>
-                      <td style={{ padding: '8px 10px', color: '#1b4332', fontWeight: '500' }}>{d.deliveryID}</td>
-                      <td style={{ padding: '8px 10px' }}>{d.farmerID}</td>
-                      <td style={{ padding: '8px 10px', fontWeight: '600' }}>{d.kg} kg</td>
-                      <td style={{ padding: '8px 10px', color: '#666' }}>{d.timestamp}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </>
-          )}
-          {deliveries.length === 0 && searchBatchID && (
-            <p style={{ color: '#666', fontSize: '14px' }}>No deliveries found.</p>
-          )}
+        <div className="table-container">
+          <table>
+            <thead><tr><th>Delivery ID</th><th>Farmer</th><th>Weight (kg)</th><th>Time</th></tr></thead>
+            <tbody>
+              {deliveries.map(d => (
+                <tr key={d.deliveryID}>
+                  <td className="font-mono text-xs">{d.deliveryID}</td>
+                  <td>{d.farmerName} <span className="text-gray-400 text-xs">({d.farmerID})</span></td>
+                  <td className="font-medium">{d.kg} kg</td>
+                  <td className="text-xs text-gray-500">{new Date(d.timestamp * 1000).toLocaleString()}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       </div>
-    </CoopLayout>
+    </div>
   );
 }
-
-export default Deliveries;

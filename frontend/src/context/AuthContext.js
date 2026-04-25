@@ -1,39 +1,33 @@
-import { createContext, useContext, useState, useEffect } from 'react';
+import { createContext, useContext, useState } from 'react';
 
 const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
-  const [user, setUser] = useState(null);
-  const [token, setToken] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const [auth, setAuth] = useState(() => {
+    const token = localStorage.getItem('token');
+    const role  = localStorage.getItem('role');
+    const mspId = localStorage.getItem('mspId');
+    const username = localStorage.getItem('username');
+    const farmerID = localStorage.getItem('farmerID');
+    return token ? { token, role, mspId, username, farmerID } : null;
+  });
 
-  useEffect(() => {
-    const savedToken = localStorage.getItem('token');
-    const savedUser = localStorage.getItem('user');
-    if (savedToken && savedUser) {
-      setToken(savedToken);
-      setUser(JSON.parse(savedUser));
-    }
-    setLoading(false);
-  }, []);
-
-  function login(userData, jwtToken) {
-    setUser(userData);
-    setToken(jwtToken);
-    localStorage.setItem('token', jwtToken);
-    localStorage.setItem('user', JSON.stringify(userData));
-    localStorage.setItem('language', userData.language || 'en');
+  function login(data) {
+    localStorage.setItem('token',    data.token);
+    localStorage.setItem('role',     data.role);
+    localStorage.setItem('mspId',    data.mspId);
+    localStorage.setItem('username', data.username);
+    if (data.farmerID) localStorage.setItem('farmerID', data.farmerID);
+    setAuth(data);
   }
 
   function logout() {
-    setUser(null);
-    setToken(null);
-    localStorage.removeItem('token');
-    localStorage.removeItem('user');
+    localStorage.clear();
+    setAuth(null);
   }
 
   return (
-    <AuthContext.Provider value={{ user, token, login, logout, loading }}>
+    <AuthContext.Provider value={{ auth, login, logout }}>
       {children}
     </AuthContext.Provider>
   );
@@ -42,5 +36,3 @@ export function AuthProvider({ children }) {
 export function useAuth() {
   return useContext(AuthContext);
 }
-
-export default AuthContext;

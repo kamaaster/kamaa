@@ -1,91 +1,79 @@
 import { useState, useEffect } from 'react';
+import { useApi } from '../../hooks/useApi';
 import { useAuth } from '../../context/AuthContext';
-import FarmerLayout from '../../components/FarmerLayout';
-import Notification from '../../components/Notification';
-import { getFarmerEarningsStatement } from '../../services/settlement.service';
 
-function MyEarnings() {
-  const { token, user } = useAuth();
+export default function MyEarnings() {
+  const api = useApi();
+  const { auth } = useAuth();
   const [statement, setStatement] = useState(null);
-  const [loading, setLoading] = useState(false);
-  const [msg, setMsg] = useState({ text: '', type: '' });
-  const [seasonID, setSeasonID] = useState('');
-
-  async function fetchEarnings() {
-    if (!seasonID) return;
-    setLoading(true);
-    try {
-      const res = await getFarmerEarningsStatement(token, user.username, seasonID);
-      setStatement(res.data.data);
-    } catch (err) {
-      setMsg({ text: err.response?.data?.error || 'Failed to load earnings', type: 'error' });
-      setStatement(null);
-    } finally { setLoading(false); }
-  }
+  const [season, setSeason] = useState(null);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    fetchEarnings();
-  }, [seasonID]);
+    async function load() {
+      try {
+        const seasons = await api.get('/api/seasons');
+        const open = seasons?.find(s => s.status === 'OPEN');
+        if (open) {
+          setSeason(open);
+          const stmt = await api.get(`/api/settlement/${auth.farmerID}/${open.seasonID}`);
+          setStatement(stmt);
+        }
+      } catch (err) { console.error(err); }
+      finally { setLoading(false); }
+    }
+    load();
+  }, []);
+
+  if (loading) return <div className="text-gray-500 p-4">Loading...</div>;
 
   return (
-    <FarmerLayout title="My Earnings">
-      <Notification msg={msg.text} type={msg.type} onClose={() => setMsg({ text: '', type: '' })} />
+    <div className="pb-20 md:pb-0">
+      <h1 className="page-header">My Earnings</h1>
 
-      <div style={{ marginBottom: '24px' }}>
-        <label style={{ display: 'block', marginBottom: '6px', fontWeight: '600' }}>Select Season</label>
-        <input
-          type="text"
-          placeholder="Enter Season ID (e.g., S-2024)"
-          value={seasonID}
-          onChange={e => setSeasonID(e.target.value)}
-          style={{ padding: '9px 12px', border: '1px solid #ddd', borderRadius: '6px', width: '300px' }}
-        />
-        <button
-          onClick={fetchEarnings}
-          disabled={loading}
-          style={{ marginLeft: '12px', padding: '10px 20px', background: '#2d6a4f', color: 'white', border: 'none', borderRadius: '6px', cursor: 'pointer' }}
-        >
-          {loading ? 'Loading...' : 'Load Earnings'}
-        </button>
-      </div>
-
-      {statement ? (
-        <div style={{ background: 'white', padding: '24px', borderRadius: '8px', boxShadow: '0 1px 4px rgba(0,0,0,0.08)' }}>
-          <h3 style={{ marginTop: 0, color: '#2d6a4f' }}>Earnings Statement - {seasonID}</h3>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
-            <div>
-              <strong>Gross Earnings:</strong> KES {statement.grossEarnings?.toFixed(2)}
-            </div>
-            <div>
-              <strong>Milling Fee:</strong> KES {statement.millingFee?.toFixed(2)}
-            </div>
-            <div>
-              <strong>Transport Fee:</strong> KES {statement.transportFee?.toFixed(2)}
-            </div>
-            <div>
-              <strong>Levy:</strong> KES {statement.levy?.toFixed(2)}
-            </div>
-            <div>
-              <strong>Loans Deducted:</strong> KES {statement.loansDeducted?.toFixed(2)}
-            </div>
-            <div style={{ fontWeight: 'bold', color: statement.netEarnings >= 0 ? 'green' : 'red' }}>
-              <strong>Net Earnings:</strong> KES {statement.netEarnings?.toFixed(2)}
-            </div>
-            <div>
-              <strong>Status:</strong> {statement.status}
-            </div>
-            <div>
-              <strong>Settlement Date:</strong> {statement.settlementDate}
-            </div>
-          </div>
+      {!statement ? (
+        <div className="card text-center py-12">
+          <p className="text-gray-400">No earnings data yet. Deliver cherry to start earning.</p>
         </div>
       ) : (
-        <div style={{ textAlign: 'center', padding: '40px', color: '#666' }}>
-          {seasonID ? 'No earnings statement found for this season.' : 'Select a season to view earnings.'}
+        <div className="card">
+          <div className="flex justify-between items-center mb-4">
+            <h2 className="text-sm font-semibold text-gray-700">Season {season?.seasonID}</h2>
+            {statement.settled
+              ? <span className="badge-purchased">FINAL</span>
+              : <span className="badge-open">PREVIEW</span>}
+          </div>
+
+          <div className="space-y-3">
+            <div className="p-4 bg-coop-50 rounded-lg">
+              <p className="text-xs text-gray-500">Gross Earnings</p>
+              <p className="text-3xl font-bold text-coop-700">KES {statement.grossEarnings?.toFixed(2)}</p>
+            </div>
+            <div className="space-y-2 px-1">
+              <div className="flex justify-between text-sm">
+                <span className="text-gray-500">Milling Fee</span>
+                <span className="text-red-500">— KES {statement.millingFee?.toFixed(2)}</span>
+              </div>
+              <div className="flex justify-between text-sm">
+                <span className="text-gray-500">Levy</span>
+                <span className="text-red-500">— KES {statement.levyFee?.toFixed(2)}</span>
+              </div>
+              <div className="flex justify-between text-sm">
+                <span className="text-gray-500">Loan Deductions</span>
+                <span className="text-red-500">— KES {statement.totalLoans?.toFixed(2)}</span>
+              </div>
+            </div>
+            <div className="p-4 bg-gray-50 rounded-lg border-t-2 border-coop-500">
+              <p className="text-xs text-gray-500">Net Payout</p>
+              <p className="text-3xl font-bold text-gray-900">KES {statement.netPayout?.toFixed(2)}</p>
+            </div>
+          </div>
+
+          {!statement.settled && (
+            <p className="text-xs text-gray-400 text-center mt-3">* Preview only — finalised when season closes</p>
+          )}
         </div>
       )}
-    </FarmerLayout>
+    </div>
   );
 }
-
-export default MyEarnings;

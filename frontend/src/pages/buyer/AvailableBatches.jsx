@@ -1,76 +1,109 @@
 import { useState, useEffect } from 'react';
-import { useAuth } from '../../context/AuthContext';
-import BuyerLayout from '../../components/BuyerLayout';
-import Notification from '../../components/Notification';
-import { getAvailableBatches } from '../../services/batch.service';
+import { useApi } from '../../hooks/useApi';
 
-function AvailableBatches() {
-  const { token } = useAuth();
+export default function AvailableBatches() {
+  const api = useApi();
   const [batches, setBatches] = useState([]);
-  const [loading, setLoading] = useState(false);
-  const [msg, setMsg] = useState({ text: '', type: '' });
-  const [seasonID, setSeasonID] = useState('');
-
-  async function fetchBatches() {
-    if (!seasonID) return;
-    setLoading(true);
-    try {
-      const res = await getAvailableBatches(token, seasonID);
-      setBatches(res.data.data || []);
-    } catch (err) {
-      setMsg({ text: err.response?.data?.error || 'Failed to load batches', type: 'error' });
-    } finally { setLoading(false); }
-  }
+  const [season, setSeason] = useState(null);
+  const [offerForm, setOfferForm] = useState({ batchID: '', aaPrice: '', abPrice: '', cPrice: '' });
+  const [msg, setMsg] = useState('');
 
   useEffect(() => {
-    fetchBatches();
-  }, [seasonID]);
+    async function load() {
+      const seasons = await api.get('/api/seasons');
+      const open = seasons?.find(s => s.status === 'OPEN');
+      if (open) {
+        setSeason(open);
+        const b = await api.get(`/api/purchases/available/${open.seasonID}`);
+        setBatches(b || []);
+      }
+    }
+    load();
+  }, []);
+
+  async function handleOffer(e) {
+    e.preventDefault(); setMsg('');
+    try {
+      await api.post('/api/purchases/offer', offerForm);
+      setMsg('Purchase offer submitted!');
+    } catch (err) { setMsg(`Error: ${err.message}`); }
+  }
+
+  async function handlePayment(batchID) {
+    try {
+      await api.post(`/api/purchases/payment/${batchID}`);
+      setMsg(`Payment triggered for ${batchID}`);
+    } catch (err) { setMsg(`Error: ${err.message}`); }
+  }
+
+  async function handleConfirm(batchID) {
+    try {
+      await api.post(`/api/purchases/confirm/${batchID}`);
+      setMsg(`Delivery confirmed for ${batchID}`);
+    } catch (err) { setMsg(`Error: ${err.message}`); }
+  }
 
   return (
-    <BuyerLayout title="Available Batches">
-      <Notification msg={msg.text} type={msg.type} onClose={() => setMsg({ text: '', type: '' })} />
+    <div>
+      <h1 className="page-header">Available Batches</h1>
+      {msg && <div className={`mb-4 p-3 rounded-lg text-sm ${msg.startsWith('Error') ? 'bg-red-50 text-red-700' : 'bg-green-50 text-green-700'}`}>{msg}</div>}
 
-      <div style={{ marginBottom: '24px' }}>
-        <label style={{ display: 'block', marginBottom: '6px', fontWeight: '600' }}>Select Season</label>
-        <input
-          type="text"
-          placeholder="Enter Season ID (e.g., S-2024)"
-          value={seasonID}
-          onChange={e => setSeasonID(e.target.value)}
-          style={{ padding: '9px 12px', border: '1px solid #ddd', borderRadius: '6px', width: '300px' }}
-        />
-        <button
-          onClick={fetchBatches}
-          disabled={loading}
-          style={{ marginLeft: '12px', padding: '10px 20px', background: '#1a1a2e', color: 'white', border: 'none', borderRadius: '6px', cursor: 'pointer' }}
-        >
-          {loading ? 'Loading...' : 'Load Batches'}
-        </button>
-      </div>
-
-      {batches.length > 0 ? (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: '16px' }}>
-          {batches.map((b) => (
-            <div key={b.batchID} style={{ background: 'white', padding: '20px', borderRadius: '8px', boxShadow: '0 1px 4px rgba(0,0,0,0.08)' }}>
-              <h4 style={{ marginTop: 0, color: '#1a1a2e' }}>Batch {b.batchID}</h4>
-              <p><strong>Grade:</strong> {b.grade}</p>
-              <p><strong>Green Beans:</strong> {b.greenBeansKg?.toFixed(2)} kg</p>
-              <p><strong>Moisture:</strong> {b.moisture}%</p>
-              <p><strong>Outturn:</strong> {b.outTurn}%</p>
-              <p><strong>Offer Price:</strong> KES {b.offerPrice?.toFixed(2)}/kg</p>
-              <button style={{ width: '100%', padding: '10px', background: '#1a1a2e', color: 'white', border: 'none', borderRadius: '6px', cursor: 'pointer' }}>
-                Make Offer
-              </button>
-            </div>
-          ))}
-        </div>
-      ) : (
-        <div style={{ textAlign: 'center', padding: '40px', color: '#666' }}>
-          {seasonID ? 'No available batches for this season.' : 'Select a season to view available batches.'}
+      {season && (
+        <div className="mb-4 p-3 bg-yellow-50 border border-yellow-200 rounded-lg text-sm">
+          Floor prices — AA: KES {season.aaPriceFloor} | AB: KES {season.abPriceFloor} | C: KES {season.cPriceFloor}
         </div>
       )}
-    </BuyerLayout>
+
+      <div className="card mb-6">
+        <h2 className="text-sm font-semibold text-gray-700 mb-4">Submit Purchase Offer</h2>
+        <form onSubmit={handleOffer} className="grid md:grid-cols-5 gap-4">
+          <div>
+            <label className="label">Batch ID</label>
+            <select className="input" value={offerForm.batchID} onChange={e => setOfferForm({...offerForm, batchID: e.target.value})}>
+              <option value="">Select batch</option>
+              {batches.map(b => <option key={b.batchID} value={b.batchID}>{b.batchID}</option>)}
+            </select>
+          </div>
+          <div><label className="label">AA Price (KES/kg)</label>
+            <input className="input" type="number" step="0.01" value={offerForm.aaPrice}
+              onChange={e => setOfferForm({...offerForm, aaPrice: e.target.value})} required /></div>
+          <div><label className="label">AB Price (KES/kg)</label>
+            <input className="input" type="number" step="0.01" value={offerForm.abPrice}
+              onChange={e => setOfferForm({...offerForm, abPrice: e.target.value})} required /></div>
+          <div><label className="label">C Price (KES/kg)</label>
+            <input className="input" type="number" step="0.01" value={offerForm.cPrice}
+              onChange={e => setOfferForm({...offerForm, cPrice: e.target.value})} required /></div>
+          <div className="flex items-end">
+            <button className="btn-primary w-full">Submit Offer</button>
+          </div>
+        </form>
+      </div>
+
+      <div className="card">
+        <h2 className="text-sm font-semibold text-gray-700 mb-4">Certified Batches</h2>
+        <div className="table-container">
+          <table>
+            <thead><tr>
+              <th>Batch</th><th>AA kg</th><th>AB kg</th><th>C kg</th>
+              <th>Moisture</th><th>Outturn</th><th>Cert ID</th><th>Actions</th>
+            </tr></thead>
+            <tbody>
+              {batches.map(b => (
+                <tr key={b.batchID}>
+                  <td className="font-medium">{b.batchID}</td>
+                  <td>{b.aaKg}</td><td>{b.abKg}</td><td>{b.cKg}</td>
+                  <td>{b.moisture}%</td><td>{b.outturn}%</td>
+                  <td className="text-xs text-gray-500">{b.certID}</td>
+                  <td className="space-x-1">
+                    <button onClick={() => handlePayment(b.batchID)} className="btn-secondary text-xs py-1 px-2">Pay</button>
+                    <button onClick={() => handleConfirm(b.batchID)} className="btn-primary text-xs py-1 px-2">Confirm</button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
   );
 }
-
-export default AvailableBatches;

@@ -1,131 +1,170 @@
-import { useNavigate } from 'react-router-dom';
+import { useState, useEffect } from 'react';
+import { useApi } from '../../hooks/useApi';
 import { useAuth } from '../../context/AuthContext';
-import FarmerLayout from '../../components/FarmerLayout';
 
-const menuItems = [
-  { label: 'My Profile', path: '/farmer/profile', desc: 'View and update your farm details', icon: '👤', color: '#2d6a4f' },
-  { label: 'Collection Schedule', path: '/farmer/schedule', desc: 'Check upcoming collection days', icon: '📅', color: '#52b788' },
-  { label: 'My Deliveries', path: '/farmer/deliveries', desc: 'Track your cherry deliveries', icon: '🚚', color: '#74c69d' },
-  { label: 'Factory Stats', path: '/farmer/stats', desc: 'Monitor mill processing progress', icon: '🏭', color: '#2d6a4f' },
-  { label: 'My Earnings', path: '/farmer/earnings', desc: 'View payments and loan status', icon: '💰', color: '#52b788' },
-];
+export default function FarmerDashboard() {
+  const api = useApi();
+  const { auth } = useAuth();
+  const [farmer, setFarmer]       = useState(null);
+  const [deliveries, setDeliveries] = useState([]);
+  const [statement, setStatement] = useState(null);
+  const [loans, setLoans]         = useState([]);
+  const [batches, setBatches]     = useState([]);
+  const [season, setSeason]       = useState(null);
+  const [loading, setLoading]     = useState(true);
 
-function FarmerDashboard() {
-  const navigate = useNavigate();
-  const { user } = useAuth();
+  useEffect(() => {
+    async function load() {
+      try {
+        const [f, seasons] = await Promise.all([
+          api.get(`/api/farmers/${auth.farmerID}`),
+          api.get('/api/seasons'),
+        ]);
+        setFarmer(f);
+        const open = seasons?.find(s => s.status === 'OPEN');
+        if (open) {
+          setSeason(open);
+          const [d, stmt, l, batchIDs] = await Promise.all([
+            api.get(`/api/deliveries/farmer/${auth.farmerID}/${open.seasonID}`),
+            api.get(`/api/settlement/${auth.farmerID}/${open.seasonID}`),
+            api.get(`/api/loans/${auth.farmerID}/${open.seasonID}`),
+            api.get(`/api/batches/farmer/${auth.farmerID}`),
+          ]);
+          setDeliveries(d || []);
+          setStatement(stmt);
+          setLoans(l || []);
+          setBatches(batchIDs || []);
+        }
+      } catch (err) {
+        console.error(err);
+      } finally {
+        setLoading(false);
+      }
+    }
+    load();
+  }, []);
+
+  if (loading) return <div className="text-gray-500 p-4">Loading...</div>;
+
+  const totalKg       = deliveries.reduce((s, d) => s + d.kg, 0);
+  const totalLoans    = loans.filter(l => l.status === 'APPROVED').reduce((s, l) => s + l.amount, 0);
+  const confirmedGross = statement?.grossEarnings || 0;
+  const latestDelivery = deliveries[deliveries.length - 1] || null;
+
+  // Group deliveries by month for season tally
+  const monthlyTotals = deliveries.reduce((acc, d) => {
+    const date = new Date(d.timestamp * 1000);
+    const key  = date.toLocaleDateString('en-KE', { month: 'long', year: 'numeric' });
+    acc[key] = (acc[key] || 0) + d.kg;
+    return acc;
+  }, {});
 
   return (
-    <FarmerLayout title="Dashboard">
-      <div style={{
-        background: 'linear-gradient(135deg, #2d6a4f 0%, #52b788 50%, #74c69d 100%)',
-        borderRadius: '20px',
-        padding: '30px',
-        color: 'white',
-        marginBottom: '30px',
-        boxShadow: '0 10px 30px rgba(45, 106, 79, 0.3)',
-        position: 'relative',
-        overflow: 'hidden'
-      }}>
-        <div style={{
-          position: 'absolute',
-          top: '-20px',
-          right: '-20px',
-          width: '80px',
-          height: '80px',
-          background: 'rgba(255,255,255,0.1)',
-          borderRadius: '50%'
-        }}></div>
-        <div style={{
-          position: 'absolute',
-          bottom: '-15px',
-          left: '-15px',
-          width: '50px',
-          height: '50px',
-          background: 'rgba(255,255,255,0.1)',
-          borderRadius: '50%'
-        }}></div>
-        <h2 style={{ margin: 0, fontSize: '28px', fontWeight: '700', textShadow: '0 2px 4px rgba(0,0,0,0.2)' }}>
-          Farmer Dashboard
-        </h2>
-        <p style={{ margin: '8px 0 0', opacity: 0.9, fontSize: '16px' }}>
-          Welcome, {user?.username}
-        </p>
+    <div className="pb-20 md:pb-0">
+      {/* Header Card */}
+      <div className="bg-coop-700 rounded-xl text-white p-5 mb-5">
+        <div className="flex items-center justify-between">
+          <div>
+            <p className="text-coop-200 text-xs uppercase tracking-wide">Kirinyaga Coffee Cooperative · Season {season?.seasonID}</p>
+            <h1 className="text-2xl font-bold mt-1">{farmer?.name}</h1>
+            <div className="flex flex-wrap gap-3 mt-2 text-sm text-coop-200">
+              <span>📋 Farmer ID: <strong className="text-white">{farmer?.farmerID}</strong></span>
+              <span>📍 {farmer?.location}</span>
+              <span>👥 Kirinyaga Coop</span>
+            </div>
+          </div>
+          <div className="hidden md:flex w-12 h-12 bg-coop-600 rounded-full items-center justify-center text-xl font-bold">
+            {farmer?.name?.charAt(0)}
+          </div>
+        </div>
       </div>
 
-      <div style={{
-        display: 'grid',
-        gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))',
-        gap: '20px'
-      }}>
-        {menuItems.map((item) => (
-          <div
-            key={item.path}
-            onClick={() => navigate(item.path)}
-            style={{
-              background: 'white',
-              borderRadius: '16px',
-              padding: '24px',
-              cursor: 'pointer',
-              boxShadow: '0 4px 20px rgba(0,0,0,0.08)',
-              border: `2px solid ${item.color}20`,
-              transition: 'all 0.3s ease',
-              position: 'relative',
-              overflow: 'hidden'
-            }}
-            onMouseOver={e => {
-              e.currentTarget.style.transform = 'translateY(-5px)';
-              e.currentTarget.style.boxShadow = '0 12px 40px rgba(0,0,0,0.15)';
-              e.currentTarget.style.borderColor = item.color;
-            }}
-            onMouseOut={e => {
-              e.currentTarget.style.transform = 'translateY(0)';
-              e.currentTarget.style.boxShadow = '0 4px 20px rgba(0,0,0,0.08)';
-              e.currentTarget.style.borderColor = `${item.color}20`;
-            }}
-          >
-            <div style={{
-              fontSize: '40px',
-              marginBottom: '16px',
-              textAlign: 'center'
-            }}>
-              {item.icon}
-            </div>
-            <div style={{
-              fontWeight: '700',
-              color: '#1b4332',
-              fontSize: '18px',
-              marginBottom: '10px',
-              textAlign: 'center'
-            }}>
-              {item.label}
-            </div>
-            <div style={{
-              fontSize: '14px',
-              color: '#666',
-              lineHeight: '1.5',
-              textAlign: 'center'
-            }}>
-              {item.desc}
-            </div>
-            <div style={{
-              position: 'absolute',
-              bottom: '0',
-              left: '0',
-              width: '100%',
-              height: '4px',
-              background: `linear-gradient(90deg, ${item.color}, ${item.color}80)`,
-              transform: 'scaleX(0)',
-              transition: 'transform 0.3s ease',
-              transformOrigin: 'left'
-            }}
-            onMouseOver={(e) => e.currentTarget.style.transform = 'scaleX(1)'}
-            onMouseOut={(e) => e.currentTarget.style.transform = 'scaleX(0)'}
-            ></div>
-          </div>
-        ))}
+      {/* 4 Metric Cards */}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-5">
+        <div className="stat-card border-l-4 border-coop-500">
+          <p className="text-xs text-gray-500 uppercase tracking-wide">Season Delivered</p>
+          <p className="text-2xl font-bold text-coop-700">{totalKg.toFixed(0)} kg</p>
+          <p className="text-xs text-gray-400">{deliveries.length} deliveries</p>
+        </div>
+        <div className="stat-card border-l-4 border-blue-400">
+          <p className="text-xs text-gray-500 uppercase tracking-wide">Active Batches</p>
+          <p className="text-2xl font-bold text-blue-700">{batches.length}</p>
+          <p className="text-xs text-gray-400">this season</p>
+        </div>
+        <div className="stat-card border-l-4 border-yellow-400">
+          <p className="text-xs text-gray-500 uppercase tracking-wide">Confirmed Gross</p>
+          <p className="text-2xl font-bold text-yellow-700">KES {confirmedGross.toFixed(0)}</p>
+          <p className="text-xs text-gray-400">from sold batches</p>
+        </div>
+        <div className="stat-card border-l-4 border-red-400">
+          <p className="text-xs text-gray-500 uppercase tracking-wide">Loans This Season</p>
+          <p className="text-2xl font-bold text-red-700">KES {totalLoans.toFixed(0)}</p>
+          <p className="text-xs text-gray-400">{loans.filter(l => l.status === 'APPROVED').length} disbursements</p>
+        </div>
       </div>
-    </FarmerLayout>
+
+      {/* Bottom Two Panels */}
+      <div className="grid md:grid-cols-2 gap-5">
+        {/* Latest Delivery */}
+        <div className="card">
+          <div className="flex justify-between items-center mb-4">
+            <h2 className="text-sm font-semibold text-gray-700">Latest Delivery</h2>
+            {latestDelivery && <span className="badge-open">Recent</span>}
+          </div>
+          {latestDelivery ? (
+            <div className="space-y-3">
+              <div className="grid grid-cols-3 gap-3">
+                <div>
+                  <p className="text-xs text-gray-400 uppercase">Date</p>
+                  <p className="font-medium text-sm">{new Date(latestDelivery.timestamp * 1000).toLocaleDateString('en-KE', { day: '2-digit', month: 'long', year: 'numeric' })}</p>
+                </div>
+                <div>
+                  <p className="text-xs text-gray-400 uppercase">Batch</p>
+                  <p className="font-medium text-sm">{latestDelivery.batchID}</p>
+                </div>
+                <div>
+                  <p className="text-xs text-gray-400 uppercase">Delivered</p>
+                  <p className="text-2xl font-bold text-coop-700">{latestDelivery.kg} kg</p>
+                </div>
+              </div>
+            </div>
+          ) : (
+            <p className="text-gray-400 text-sm text-center py-6">No deliveries yet this season.</p>
+          )}
+        </div>
+
+        {/* Season Tally */}
+        <div className="card">
+          <h2 className="text-sm font-semibold text-gray-700 mb-4">Season Tally</h2>
+          {Object.keys(monthlyTotals).length === 0 ? (
+            <p className="text-gray-400 text-sm text-center py-6">No data yet.</p>
+          ) : (
+            <div className="space-y-2">
+              {Object.entries(monthlyTotals).map(([month, kg]) => (
+                <div key={month} className="flex justify-between items-center py-1 border-b border-gray-50">
+                  <div>
+                    <p className="text-sm font-medium text-gray-700">{month}</p>
+                    <p className="text-xs text-gray-400">{deliveries.filter(d => {
+                      const date = new Date(d.timestamp * 1000);
+                      return date.toLocaleDateString('en-KE', { month: 'long', year: 'numeric' }) === month;
+                    }).length} batch{deliveries.length !== 1 ? 'es' : ''}</p>
+                  </div>
+                  <p className="font-bold text-gray-700">{kg.toFixed(0)} kg</p>
+                </div>
+              ))}
+              <div className="flex justify-between items-center pt-2">
+                <p className="text-sm font-bold text-gray-700">Season total</p>
+                <p className="font-bold text-coop-700 text-lg">{totalKg.toFixed(0)} kg</p>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Footer */}
+      <p className="text-center text-xs text-gray-400 mt-6">
+        Powered by the Kirinyaga Coffee Cooperative Ledger · Records on-chain
+      </p>
+    </div>
   );
 }
-
-export default FarmerDashboard;

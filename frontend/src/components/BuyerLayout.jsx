@@ -1,120 +1,58 @@
-import { useNavigate, useLocation } from 'react-router-dom';
+import { Outlet, NavLink, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { useTranslation } from 'react-i18next';
-import LanguageSwitcher from './LanguageSwitcher';
 
-const menuItems = [
-  { label: 'Available Batches', path: '/buyer/available' },
-  { label: 'My Offers', path: '/buyer/offers' },
-  { label: 'Purchased', path: '/buyer/purchased' },
+const nav = [
+  { to: '/buyer',           label: '📊 Dashboard',   end: true },
+  { to: '/buyer/available', label: '📦 Available Batches' },
+  { to: '/buyer/offers',    label: '🤝 My Offers' },
 ];
 
-function BuyerLayout({ children, title }) {
-  const { user, logout } = useAuth();
+export default function BuyerLayout() {
+  const { auth, logout } = useAuth();
   const navigate = useNavigate();
-  const location = useLocation();
 
-  const handleLogout = () => {
-    logout();
-    navigate('/login');
-  };
+  function handleLogout() { logout(); navigate('/login'); }
 
   return (
-    <div style={{ display: 'flex', minHeight: '100vh', fontFamily: 'sans-serif' }}>
-
-      {/* Sidebar */}
-      <div style={{
-        width: '240px',
-        background: '#1a1a2e',
-        color: 'white',
-        display: 'flex',
-        flexDirection: 'column',
-        flexShrink: 0,
-      }}>
-        {/* Logo */}
-        <div style={{
-          padding: '24px 20px',
-          borderBottom: '1px solid rgba(255,255,255,0.1)'
-        }}>
-          <div style={{ fontSize: '18px', fontWeight: 'bold' }}>Kirinyaga Coffee</div>
-          <div style={{ fontSize: '12px', opacity: 0.7, marginTop: '4px' }}>Buyer Portal</div>
+    <div className="flex h-screen bg-gray-50">
+      <aside className="w-64 bg-gray-900 text-white flex flex-col">
+        <div className="p-5 border-b border-gray-700">
+          <div className="flex items-center gap-3">
+            <span className="text-2xl">🌍</span>
+            <div>
+              <p className="font-bold text-sm">Kirinyaga Buyer</p>
+              <p className="text-gray-400 text-xs">Export Portal</p>
+            </div>
+          </div>
         </div>
-
-        {/* User info */}
-        <div style={{
-          padding: '16px 20px',
-          borderBottom: '1px solid rgba(255,255,255,0.1)'
-        }}>
-          <div style={{ fontSize: '14px', fontWeight: '600' }}>{user?.username}</div>
-          <div style={{ fontSize: '12px', opacity: 0.7 }}>Buyer</div>
-        </div>
-
-        {/* Menu */}
-        <nav style={{ flex: 1, padding: '16px 0' }}>
-          {menuItems.map((item) => (
-            <div
-              key={item.path}
-              onClick={() => navigate(item.path)}
-              style={{
-                padding: '12px 20px',
-                cursor: 'pointer',
-                background: location.pathname === item.path ? 'rgba(255,255,255,0.1)' : 'transparent',
-                borderLeft: location.pathname === item.path ? '3px solid #0f3460' : '3px solid transparent',
-                transition: 'all 0.2s',
-              }}
-              onMouseOver={e => e.currentTarget.style.background = 'rgba(255,255,255,0.05)'}
-              onMouseOut={e => e.currentTarget.style.background = location.pathname === item.path ? 'rgba(255,255,255,0.1)' : 'transparent'}
+        <nav className="flex-1 p-3 space-y-1">
+          {nav.map(item => (
+            <NavLink
+              key={item.to}
+              to={item.to}
+              end={item.end}
+              className={({ isActive }) =>
+                `flex items-center gap-2 px-3 py-2 rounded-lg text-sm transition-colors ${
+                  isActive
+                    ? 'bg-gray-700 text-white font-medium'
+                    : 'text-gray-400 hover:bg-gray-800 hover:text-white'
+                }`
+              }
             >
               {item.label}
-            </div>
+            </NavLink>
           ))}
         </nav>
-
-        {/* Logout */}
-        <div style={{
-          padding: '16px 20px',
-          borderTop: '1px solid rgba(255,255,255,0.1)'
-        }}>
-          <button
-            onClick={handleLogout}
-            style={{
-              width: '100%',
-              padding: '10px',
-              background: 'transparent',
-              color: 'white',
-              border: '1px solid rgba(255,255,255,0.3)',
-              borderRadius: '6px',
-              cursor: 'pointer',
-              fontSize: '14px',
-            }}
-          >
-            Logout
+        <div className="p-4 border-t border-gray-700">
+          <p className="text-gray-400 text-xs mb-2">{auth?.username}</p>
+          <button onClick={handleLogout} className="text-gray-400 hover:text-white text-xs">
+            Sign out →
           </button>
         </div>
-      </div>
-
-      {/* Main content */}
-      <div style={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
-        {/* Header */}
-        <header style={{
-          background: 'white',
-          borderBottom: '1px solid #e0e0e0',
-          padding: '16px 24px',
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-        }}>
-          <h1 style={{ margin: 0, fontSize: '20px', color: '#1a1a2e' }}>{title}</h1>
-          <LanguageSwitcher />
-        </header>
-
-        {/* Content */}
-        <main style={{ flex: 1, padding: '24px', background: '#f8f9fa' }}>
-          {children}
-        </main>
-      </div>
+      </aside>
+      <main className="flex-1 overflow-auto">
+        <div className="p-6"><Outlet /></div>
+      </main>
     </div>
   );
 }
-
-export default BuyerLayout;
