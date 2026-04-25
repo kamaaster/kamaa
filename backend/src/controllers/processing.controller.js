@@ -1,30 +1,20 @@
-'use strict';
-
-const { submitTransaction, evaluateTransaction } = require('../services/fabric.service');
-
-async function confirmBatchArrival(req, res, next) {
-  try {
-    const { id } = req.params;
-    const { arrivalKg, timestamp } = req.body;
-    await submitTransaction(req.user.mspID, 'ConfirmBatchArrival', id, String(arrivalKg), timestamp);
-    res.json({ success: true, message: `Batch ${id} arrival confirmed` });
-  } catch (err) { next(err); }
-}
+const { submitTx, evaluateTx } = require('../services/fabric.service');
 
 async function recordProcessingStage(req, res, next) {
   try {
-    const { stageID, batchID, stage, inputKg, outputKg, timestamp } = req.body;
-    await submitTransaction(req.user.mspID, 'RecordProcessingStage',
-      stageID, batchID, stage, String(inputKg), String(outputKg), timestamp);
-    res.json({ success: true, message: `Processing stage ${stage} recorded for batch ${batchID}` });
+    const { batchID, stage, inputKg, outputKg, aaKg = 0, abKg = 0, cKg = 0, defectKg = 0 } = req.body;
+    const result = await submitTx(req.user.mspId, 'RecordProcessingStage',
+      batchID, stage, String(inputKg), String(outputKg),
+      String(aaKg), String(abKg), String(cKg), String(defectKg));
+    res.json(result);
   } catch (err) { next(err); }
 }
 
 async function getProcessingStages(req, res, next) {
   try {
-    const stages = await evaluateTransaction(req.user.mspID, 'GetProcessingStages', req.params.batchID);
-    res.json({ success: true, data: stages || [] });
+    const result = await evaluateTx(req.user.mspId, 'GetProcessingStages', req.params.batchID);
+    res.json(result || []);
   } catch (err) { next(err); }
 }
 
-module.exports = { confirmBatchArrival, recordProcessingStage, getProcessingStages };
+module.exports = { recordProcessingStage, getProcessingStages };

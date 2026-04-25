@@ -1,13 +1,18 @@
-'use strict';
+const { evaluateTx } = require('../services/fabric.service');
 
-const { evaluateTransaction } = require('../services/fabric.service');
-
-async function getFarmerEarningsStatement(req, res, next) {
+async function getEarningsStatement(req, res, next) {
   try {
-    const statement = await evaluateTransaction(req.user.mspID, 'GetFarmerEarningsStatement',
-      req.params.farmerID, req.query.seasonID);
-    res.json({ success: true, data: statement });
+    const { farmerID, seasonID } = req.params;
+    const result = await evaluateTx(req.user.mspId, 'GetFarmerEarningsStatement', farmerID, seasonID);
+    res.json(result);
   } catch (err) { next(err); }
 }
 
-module.exports = { getFarmerEarningsStatement };
+async function getEarningsHistory(req, res, next) {
+  try {
+    const result = await evaluateTx(req.user.mspId, 'GetFarmerEarningsHistory', req.params.farmerID);
+    res.json(result || []);
+  } catch (err) { next(err); }
+}
+
+module.exports = { getEarningsStatement, getEarningsHistory };

@@ -1,13 +1,11 @@
-'use strict';
 const express = require('express');
 const router = express.Router();
 const auth = require('../middleware/auth');
 const roleGuard = require('../middleware/roleGuard');
-const { recordLoan, getFarmerLoans, getFarmerCreditLimit, getFarmerEarningsHistory } = require('../controllers/loan.controller');
+const { recordLoan, getFarmerLoans, getFarmerCreditLimit } = require('../controllers/loan.controller');
 
-router.post('/', auth, roleGuard('clerk'), recordLoan);
-router.get('/farmer/:farmerID', auth, roleGuard('clerk', 'farmer'), getFarmerLoans);
-router.get('/credit/:farmerID', auth, roleGuard('clerk', 'farmer'), getFarmerCreditLimit);
-router.get('/history/:farmerID', auth, roleGuard('clerk', 'farmer'), getFarmerEarningsHistory);
+router.get('/:farmerID/:seasonID',  auth, getFarmerLoans);
+router.get('/limit/:farmerID',      auth, getFarmerCreditLimit);
+router.post('/',                    auth, roleGuard('clerk'), recordLoan);
 
 module.exports = router;

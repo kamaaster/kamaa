@@ -1,15 +1,13 @@
-'use strict';
 const express = require('express');
 const router = express.Router();
 const auth = require('../middleware/auth');
 const roleGuard = require('../middleware/roleGuard');
-const { openBatch, closeBatch, recordTransport, getAllBatches, getBatchByID, getAvailableBatches } = require('../controllers/batch.controller');
+const { openBatch, closeBatch, getBatchByID, getAllBatches, getBatchesByFarmer } = require('../controllers/batch.controller');
 
-router.post('/open', auth, roleGuard('clerk'), openBatch);
-router.post('/:id/close', auth, roleGuard('clerk'), closeBatch);
-router.post('/:id/transport', auth, roleGuard('clerk'), recordTransport);
-router.get('/', auth, getAllBatches);
-router.get('/available', auth, getAvailableBatches);
-router.get('/:id', auth, getBatchByID);
+router.get('/season/:seasonID',      auth, getAllBatches);
+router.get('/farmer/:farmerID',      auth, getBatchesByFarmer);
+router.get('/:batchID',              auth, getBatchByID);
+router.post('/open',                 auth, roleGuard('clerk'), openBatch);
+router.post('/close/:batchID',       auth, roleGuard('clerk'), closeBatch);
 
 module.exports = router;

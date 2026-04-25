@@ -1,28 +1,19 @@
-'use strict';
+const { submitTx, evaluateTx } = require('../services/fabric.service');
 
-const { submitTransaction, evaluateTransaction } = require('../services/fabric.service');
-
-async function postCollectionSchedule(req, res, next) {
+async function postSchedule(req, res, next) {
   try {
-    const { scheduleID, batchID, seasonID, dates, location, time } = req.body;
-    await submitTransaction(req.user.mspID, 'PostCollectionSchedule',
-      scheduleID, batchID, seasonID, dates, location, time);
-    res.json({ success: true, message: `Schedule ${scheduleID} posted` });
-  } catch (err) { next(err); }
-}
-
-async function getCollectionSchedule(req, res, next) {
-  try {
-    const schedule = await evaluateTransaction(req.user.mspID, 'GetCollectionSchedule', req.params.id);
-    res.json({ success: true, data: schedule });
+    const { seasonID, dates, time } = req.body;
+    const datesCSV = Array.isArray(dates) ? dates.join(',') : dates;
+    const result = await submitTx(req.user.mspId, 'PostCollectionSchedule', seasonID, datesCSV, time);
+    res.json(result);
   } catch (err) { next(err); }
 }
 
 async function getAllSchedules(req, res, next) {
   try {
-    const schedules = await evaluateTransaction(req.user.mspID, 'GetAllSchedules', req.query.seasonID);
-    res.json({ success: true, data: schedules || [] });
+    const result = await evaluateTx(req.user.mspId, 'GetAllSchedules', req.params.seasonID);
+    res.json(result || []);
   } catch (err) { next(err); }
 }
 
-module.exports = { postCollectionSchedule, getCollectionSchedule, getAllSchedules };
+module.exports = { postSchedule, getAllSchedules };

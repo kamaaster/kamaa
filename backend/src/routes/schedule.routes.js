@@ -1,12 +1,10 @@
-'use strict';
 const express = require('express');
 const router = express.Router();
 const auth = require('../middleware/auth');
 const roleGuard = require('../middleware/roleGuard');
-const { postCollectionSchedule, getCollectionSchedule, getAllSchedules } = require('../controllers/schedule.controller');
+const { postSchedule, getAllSchedules } = require('../controllers/schedule.controller');
 
-router.post('/', auth, roleGuard('clerk'), postCollectionSchedule);
-router.get('/', auth, getAllSchedules);
-router.get('/:id', auth, getCollectionSchedule);
+router.get('/:seasonID',  auth, getAllSchedules);
+router.post('/',          auth, roleGuard('clerk'), postSchedule);
 
 module.exports = router;

@@ -1,41 +1,38 @@
-'use strict';
-
-const { submitTransaction, evaluateTransaction } = require('../services/fabric.service');
-const { sendSMS, templates } = require('../services/sms.service');
+const { submitTx, evaluateTx } = require('../services/fabric.service');
+const { sendSMS } = require('../services/sms.service');
 
 async function recordDelivery(req, res, next) {
   try {
-    const { deliveryID, batchID, farmerID, seasonID, kg, timestamp } = req.body;
-    await submitTransaction(req.user.mspID, 'RecordDelivery',
-      deliveryID, batchID, farmerID, seasonID, String(kg), timestamp);
+    const { batchID, farmerID, kg } = req.body;
+    const result = await submitTx(req.user.mspId, 'RecordDelivery', batchID, farmerID, String(kg));
 
-    // Send SMS notification
+    // Send SMS to farmer
     try {
-      const farmer = await evaluateTransaction(req.user.mspID, 'GetFarmerByID', farmerID);
+      const farmer = await evaluateTx(req.user.mspId, 'GetFarmerByID', farmerID);
       if (farmer && farmer.phone) {
-        const message = templates.deliveryRecorded(farmer.name, kg, batchID, farmer.language);
-        await sendSMS(farmer.phone, message);
+        await sendSMS(farmer.phone,
+          `Kirinyaga Coop: Delivery recorded. Batch ${batchID}, ${kg}kg. Thank you ${farmer.name}.`);
       }
     } catch (smsErr) {
-      console.error('SMS failed:', smsErr.message);
+      console.error('SMS error:', smsErr.message);
     }
 
-    res.json({ success: true, message: `Delivery ${deliveryID} recorded` });
+    res.json(result);
   } catch (err) { next(err); }
 }
 
 async function getDeliveriesByBatch(req, res, next) {
   try {
-    const deliveries = await evaluateTransaction(req.user.mspID, 'GetDeliveriesByBatch', req.params.batchID);
-    res.json({ success: true, data: deliveries || [] });
+    const result = await evaluateTx(req.user.mspId, 'GetDeliveriesByBatch', req.params.batchID);
+    res.json(result || []);
   } catch (err) { next(err); }
 }
 
 async function getDeliveriesByFarmer(req, res, next) {
   try {
-    const deliveries = await evaluateTransaction(req.user.mspID, 'GetDeliveriesByFarmer',
-      req.params.farmerID, req.query.seasonID);
-    res.json({ success: true, data: deliveries || [] });
+    const { farmerID, seasonID } = req.params;
+    const result = await evaluateTx(req.user.mspId, 'GetDeliveriesByFarmer', farmerID, seasonID);
+    res.json(result || []);
   } catch (err) { next(err); }
 }
 

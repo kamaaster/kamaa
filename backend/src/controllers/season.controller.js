@@ -1,35 +1,32 @@
-'use strict';
-
-const { submitTransaction, evaluateTransaction } = require('../services/fabric.service');
+const { submitTx, evaluateTx } = require('../services/fabric.service');
 
 async function startSeason(req, res, next) {
   try {
     const { seasonID, startDate } = req.body;
-    await submitTransaction(req.user.mspID, 'StartSeason', seasonID, startDate);
-    res.json({ success: true, message: `Season ${seasonID} started` });
+    const result = await submitTx(req.user.mspId, 'StartSeason', seasonID, startDate);
+    res.json(result);
   } catch (err) { next(err); }
 }
 
 async function closeSeason(req, res, next) {
   try {
-    const { id } = req.params;
-    const { endDate } = req.body;
-    await submitTransaction(req.user.mspID, 'CloseSeason', id, endDate);
-    res.json({ success: true, message: `Season ${id} closed` });
+    const { seasonID, endDate } = req.body;
+    const result = await submitTx(req.user.mspId, 'CloseSeason', seasonID, endDate);
+    res.json(result);
   } catch (err) { next(err); }
 }
 
 async function getAllSeasons(req, res, next) {
   try {
-    const seasons = await evaluateTransaction(req.user.mspID, 'GetAllSeasons');
-    res.json({ success: true, data: seasons || [] });
+    const result = await evaluateTx(req.user.mspId, 'GetAllSeasons');
+    res.json(result || []);
   } catch (err) { next(err); }
 }
 
 async function getSeasonByID(req, res, next) {
   try {
-    const season = await evaluateTransaction(req.user.mspID, 'GetSeasonByID', req.params.id);
-    res.json({ success: true, data: season });
+    const result = await evaluateTx(req.user.mspId, 'GetSeasonByID', req.params.seasonID);
+    res.json(result);
   } catch (err) { next(err); }
 }
 

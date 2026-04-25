@@ -1,61 +1,37 @@
-'use strict';
+const { generateToken } = require('../utils/jwtUtils');
 
-const { signToken } = require('../utils/jwtUtils');
-const { detectOrg } = require('../utils/certUtils');
+// Hardcoded operators — in production use a database
+const OPERATORS = {
+  coop_clerk:    { password: 'CoopClerk@2024',  role: 'clerk',    mspId: 'Org1MSP' },
+  mill_operator: { password: 'MillOp@2024',      role: 'operator', mspId: 'Org2MSP' },
+  buyer_agent:   { password: 'BuyerAg@2024',     role: 'agent',    mspId: 'Org3MSP' },
+};
 
-/**
- * POST /api/auth/login
- * Authenticates a user and returns a JWT token
- */
 async function login(req, res, next) {
   try {
     const { username, password } = req.body;
-
     if (!username || !password) {
-      return res.status(400).json({
-        success: false,
-        error: 'Username and password are required'
-      });
+      return res.status(400).json({ error: 'Username and password required' });
     }
 
-    // Detect org from username prefix
-    const { mspID, role } = detectOrg(username);
+    // Check operator accounts first
+    const op = OPERATORS[username];
+    if (op && op.password === password) {
+      const token = generateToken({ username, role: op.role, mspId: op.mspId });
+      return res.json({ token, role: op.role, mspId: op.mspId, username });
+    }
 
-    // Hardcoded credentials from master plan
-    const credentials = {
-      'coop_clerk': { password: 'CoopClerk@2024', mspID: 'Org1MSP', role: 'clerk' },
-      'mill_operator': { password: 'MillOp@2024', mspID: 'Org2MSP', role: 'operator' },
-      'buyer_agent': { password: 'BuyerAg@2024', mspID: 'Org3MSP', role: 'agent' },
-    };
-
-    // Farmer login - any F- prefix with registered phone
+    // Farmer login — username is farmerID e.g. F-001, password is phone number
     if (username.startsWith('F-')) {
-      const token = signToken({ username, mspID: 'Org1MSP', role: 'farmer' });
-      return res.json({ success: true, token, mspID: 'Org1MSP', role: 'farmer' });
+      const { evaluateTx } = require('../services/fabric.service');
+      const farmer = await evaluateTx('Org1MSP', 'GetFarmerByID', username);
+      if (!farmer) return res.status(401).json({ error: 'Farmer not found' });
+      if (farmer.phone !== password) return res.status(401).json({ error: 'Invalid credentials' });
+      const token = generateToken({ username, role: 'farmer', mspId: 'Org1MSP', farmerID: username });
+      return res.json({ token, role: 'farmer', mspId: 'Org1MSP', username, farmerID: username });
     }
 
-    const user = credentials[username];
-    if (!user || user.password !== password) {
-      return res.status(401).json({
-        success: false,
-        error: 'Invalid username or password'
-      });
-    }
-
-    const token = signToken({
-      username,
-      mspID: user.mspID,
-      role: user.role
-    });
-
-    res.json({
-      success: true,
-      token,
-      mspID: user.mspID,
-      role: user.role,
-      username
-    });
-
+    return res.status(401).json({ error: 'Invalid credentials' });
   } catch (err) {
     next(err);
   }

@@ -1,26 +1,14 @@
-'use strict';
-
 const jwt = require('jsonwebtoken');
 
-const SECRET = process.env.JWT_SECRET || 'kirinyaga_coffee_2024_secret';
-const EXPIRES_IN = process.env.JWT_EXPIRES_IN || '24h';
+const JWT_SECRET  = process.env.JWT_SECRET  || 'kirinyaga-secret-2024';
+const JWT_EXPIRES = process.env.JWT_EXPIRES || '12h';
 
-/**
- * Signs a JWT token
- */
-function signToken(payload) {
-  return jwt.sign(payload, SECRET, { expiresIn: EXPIRES_IN });
+function generateToken(payload) {
+  return jwt.sign(payload, JWT_SECRET, { expiresIn: JWT_EXPIRES });
 }
 
-/**
- * Verifies a JWT token
- */
 function verifyToken(token) {
-  try {
-    return jwt.verify(token, SECRET);
-  } catch (err) {
-    throw new Error('Invalid or expired token');
-  }
+  return jwt.verify(token, JWT_SECRET);
 }
 
-module.exports = { signToken, verifyToken };
+module.exports = { generateToken, verifyToken };
