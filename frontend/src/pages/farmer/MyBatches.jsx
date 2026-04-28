@@ -1,213 +1,183 @@
-import { useState, useEffect } from 'react';
-import { useApi } from '../../hooks/useApi';
-import { useAuth } from '../../context/AuthContext';
-import { useNavigate } from 'react-router-dom';
+import { useState, useEffect } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { useAuth } from '../../contexts/AuthContext'
+import { getBatchesByFarmer } from '../../api/deliveries'
+import { getBatchById } from '../../api/batches'
+import { getAllSeasons } from '../../api/seasons'
+import { Eye, Package, TrendingUp, CheckCircle, Clock, Award, ChevronRight, Coffee, Users } from 'lucide-react'
+import StatusBadge from '../../components/StatusBadge'
 
 export default function MyBatches() {
-  const api = useApi();
-  const { auth } = useAuth();
-  const navigate = useNavigate();
-  const [batchData, setBatchData] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const navigate = useNavigate()
+  const { user } = useAuth()
+  const [loading, setLoading] = useState(true)
+  const [activeSeason, setActiveSeason] = useState(null)
+  const [batches, setBatches] = useState([])
+
+  const farmerId = user?.farmerId || 'F-001'
 
   useEffect(() => {
-    async function load() {
-      try {
-        const seasons = await api.get('/api/seasons');
-        const open = seasons?.find(s => s.status === 'OPEN');
-        if (!open) return;
+    fetchActiveSeason()
+  }, [])
 
-        const batchIDs = await api.get(`/api/batches/farmer/${auth.farmerID}`);
-        if (!batchIDs || batchIDs.length === 0) return;
-
-        // Load batch details + my deliveries per batch in parallel
-        const results = await Promise.all(
-          batchIDs.map(async (id) => {
-            const [batch, deliveries] = await Promise.all([
-              api.get(`/api/batches/${id}`),
-              api.get(`/api/deliveries/batch/${id}`),
-            ]);
-            // My deliveries only
-            const mine = (deliveries || []).filter(d => d.farmerID === auth.farmerID);
-            const myKg = mine.reduce((s, d) => s + d.kg, 0);
-            const shareRatio = batch.totalCherryKg > 0 ? myKg / batch.totalCherryKg : 0;
-            const sharePercent = (shareRatio * 100).toFixed(1);
-
-            // My earnings per grade
-            const myAA = shareRatio * batch.aaKg * batch.aaPricePerKg;
-            const myAB = shareRatio * batch.abKg * batch.abPricePerKg;
-            const myC  = shareRatio * batch.cKg  * batch.cPricePerKg;
-            const myGross = myAA + myAB + myC;
-
-            return { batch, myKg, myVisits: mine.length, sharePercent, myAA, myAB, myC, myGross };
-          })
-        );
-        setBatchData(results.filter(Boolean));
-      } catch (err) { console.error(err); }
-      finally { setLoading(false); }
+  const fetchActiveSeason = async () => {
+    try {
+      const response = await getAllSeasons()
+      const seasons = response.data || []
+      const active = seasons.find(s => s.status === 'OPEN' || s.status === 'ACTIVE')
+      if (active) {
+        setActiveSeason(active.seasonID || active.id)
+      }
+    } catch (error) {
+      console.error('Error fetching active season:', error)
+    } finally {
+      setLoading(false)
     }
-    load();
-  }, []);
-
-  if (loading) return <div className="text-gray-500 p-4">Loading...</div>;
-
-  function statusColor(status) {
-    if (status === 'PURCHASED') return 'bg-coffee-100 text-coffee-800';
-    if (status === 'CERTIFIED') return 'bg-yellow-100 text-yellow-800';
-    if (status === 'GRADED')    return 'bg-purple-100 text-purple-800';
-    if (status === 'PROCESSING') return 'bg-blue-100 text-blue-800';
-    if (status === 'CLOSED')    return 'bg-gray-100 text-gray-700';
-    return 'bg-green-100 text-green-800';
   }
 
-  function statusLabel(status) {
-    if (status === 'PURCHASED') return 'Purchased';
-    if (status === 'CERTIFIED') return 'Certified';
-    return status.charAt(0) + status.slice(1).toLowerCase();
+  useEffect(() => {
+    if (activeSeason) {
+      fetchBatches()
+    }
+  }, [activeSeason])
+
+  const fetchBatches = async () => {
+    setLoading(true)
+    try {
+      const response = await getBatchesByFarmer(farmerId)
+      const batchIds = response.data || []
+      
+      const batchDetails = await Promise.all(
+        batchIds.map(async (batchId) => {
+          try {
+            const batchRes = await getBatchById(batchId)
+            const batch = batchRes.data
+            // Only include batches from active season
+            if (batch.seasonID === activeSeason) {
+              return batch
+            }
+            return null
+          } catch (e) {
+            return null
+          }
+        })
+      )
+      
+      const validBatches = batchDetails.filter(b => b !== null)
+      setBatches(validBatches)
+    } catch (error) {
+      console.error('Error fetching batches:', error)
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const formatDate = (timestamp) => {
+    if (!timestamp) return '—'
+    const date = new Date(parseInt(timestamp) * 1000)
+    return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+  }
+
+  const getStatusIcon = (status) => {
+    switch(status) {
+      case 'OPEN': return <Clock className="w-5 h-5 text-blue-500" />
+      case 'PROCESSING': return <TrendingUp className="w-5 h-5 text-yellow-500" />
+      case 'GRADED': return <Award className="w-5 h-5 text-purple-500" />
+      case 'CERTIFIED': return <CheckCircle className="w-5 h-5 text-green-500" />
+      case 'PURCHASED': return <Coffee className="w-5 h-5 text-green-600" />
+      default: return <Package className="w-5 h-5 text-gray-500" />
+    }
+  }
+
+  if (loading) {
+    return (
+      <div className="flex justify-center items-center h-64">
+        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-green-600"></div>
+      </div>
+    )
+  }
+
+  if (!activeSeason) {
+    return (
+      <div className="space-y-6">
+        <div>
+          <h1 className="text-2xl font-bold text-gray-900">My Batches</h1>
+          <p className="text-gray-500 mt-1">Batches you have contributed to</p>
+        </div>
+        <div className="bg-white rounded-2xl border border-gray-100 p-12 text-center">
+          <Calendar className="w-12 h-12 text-gray-300 mx-auto mb-3" />
+          <h3 className="text-lg font-medium text-gray-900">No Active Season</h3>
+          <p className="text-gray-500 mt-1">There is no active coffee season at the moment</p>
+        </div>
+      </div>
+    )
   }
 
   return (
-    <div className="pb-20 md:pb-0">
-      <div className="mb-5">
+    <div className="space-y-6 pb-20 lg:pb-0">
+      <div>
         <h1 className="text-2xl font-bold text-gray-900">My Batches</h1>
-        <p className="text-sm text-gray-500 mt-1">Every batch you contributed cherry to this season, with grade split and earnings.</p>
+        <p className="text-gray-500 mt-1">Batches you have contributed to in Season {activeSeason}</p>
       </div>
 
-      {batchData.length === 0 ? (
-        <div className="card text-center py-12">
-          <span className="text-4xl">📦</span>
-          <p className="text-gray-400 mt-3">No batches yet this season.</p>
+      {batches.length === 0 ? (
+        <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-12 text-center">
+          <div className="w-20 h-20 bg-gray-100 rounded-full flex items-center justify-center mx-auto mb-4">
+            <Package className="w-10 h-10 text-gray-300" />
+          </div>
+          <h3 className="text-lg font-medium text-gray-900">No Batches Yet</h3>
+          <p className="text-gray-500 mt-1">Your contributions for Season {activeSeason} will appear here</p>
         </div>
       ) : (
-        <div className="space-y-4">
-          {batchData.map(({ batch, myKg, myVisits, sharePercent, myAA, myAB, myC, myGross }) => (
-            <div key={batch.batchID} className="bg-white rounded-xl border border-gray-200 overflow-hidden">
-              {/* Batch Header */}
-              <div className="flex items-center justify-between px-5 py-3 border-b border-gray-100">
-                <div className="flex items-center gap-3">
-                  <span className="font-bold text-gray-800">{batch.batchID}</span>
-                  <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${statusColor(batch.status)}`}>
-                    {statusLabel(batch.status)}
-                  </span>
-                  <span className="text-xs text-gray-400">📍 Kirinyaga Coop</span>
-                  {batch.closedAt && (
-                    <span className="text-xs text-gray-400">
-                      Closed {new Date(batch.closedAt * 1000).toLocaleDateString('en-KE', { day: 'numeric', month: 'short', year: 'numeric' })}
-                    </span>
-                  )}
-                </div>
-                <button
-                  onClick={() => navigate(`/farmer/track?batch=${batch.batchID}`)}
-                  className="text-xs text-coop-600 hover:text-coop-800 font-medium border border-coop-200 hover:border-coop-400 px-3 py-1.5 rounded-lg transition-colors"
-                >
-                  Track journey →
-                </button>
-              </div>
-
-              <div className="p-5">
-                <div className="grid md:grid-cols-2 gap-5">
-                  {/* Left — Contribution */}
-                  <div>
-                    <p className="text-xs text-gray-400 uppercase tracking-wide mb-2">Your Contribution</p>
-                    <p className="text-3xl font-bold text-gray-900">{myKg.toFixed(0)} kg</p>
-                    <p className="text-xs text-gray-400 mt-1">{myVisits} visit{myVisits !== 1 ? 's' : ''}</p>
-
-                    <div className="mt-4 space-y-1">
-                      <div className="flex justify-between text-xs text-gray-500">
-                        <span>Total Batch Cherry</span>
-                        <span className="font-medium text-gray-700">{batch.totalCherryKg.toFixed(0)} kg</span>
+        <div className="grid gap-5">
+          {batches.map((batch) => {
+            const statusIcon = getStatusIcon(batch.status)
+            
+            return (
+              <div key={batch.batchID} className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden hover:shadow-md transition-all duration-300">
+                <div className="p-5">
+                  <div className="flex justify-between items-start mb-4">
+                    <div className="flex items-center gap-3">
+                      <div className="w-12 h-12 rounded-xl bg-green-100 flex items-center justify-center">
+                        {statusIcon}
                       </div>
-                      <div className="flex justify-between text-xs text-gray-500">
-                        <span>Pool Share</span>
-                        <span className="font-medium text-gray-700">{sharePercent}%</span>
-                      </div>
-                      {/* Progress bar */}
-                      <div className="w-full bg-gray-100 rounded-full h-2 mt-2">
-                        <div className="bg-coop-500 h-2 rounded-full" style={{ width: `${sharePercent}%` }} />
+                      <div>
+                        <h2 className="text-xl font-bold text-gray-900">{batch.batchID}</h2>
+                        <div className="flex items-center gap-2 mt-1">
+                          <StatusBadge status={batch.status} />
+                          <span className="text-xs text-gray-400">Opened: {formatDate(batch.openedAt)}</span>
+                        </div>
                       </div>
                     </div>
+                    <button
+                      onClick={() => navigate(`/farmer/track/${batch.batchID}`)}
+                      className="px-4 py-2 bg-green-600 text-white rounded-xl hover:bg-green-700 transition-colors flex items-center gap-2 text-sm"
+                    >
+                      Track Journey
+                      <ChevronRight className="w-4 h-4" />
+                    </button>
                   </div>
 
-                  {/* Right — Grade Split */}
-                  {batch.aaKg > 0 ? (
+                  <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-4">
                     <div>
-                      <p className="text-xs text-gray-400 uppercase tracking-wide mb-2">Grade Split</p>
-                      <div className="grid grid-cols-3 gap-2 mb-4">
-                        <div className="bg-green-50 border border-green-200 rounded-lg p-3 text-center">
-                          <p className="text-xs text-green-600 font-semibold uppercase">Grade AA</p>
-                          <p className="text-xl font-bold text-green-800 mt-1">
-                            {(parseFloat(sharePercent) / 100 * batch.aaKg).toFixed(0)} kg
-                          </p>
-                        </div>
-                        <div className="bg-blue-50 border border-blue-200 rounded-lg p-3 text-center">
-                          <p className="text-xs text-blue-600 font-semibold uppercase">Grade AB</p>
-                          <p className="text-xl font-bold text-blue-800 mt-1">
-                            {(parseFloat(sharePercent) / 100 * batch.abKg).toFixed(0)} kg
-                          </p>
-                        </div>
-                        <div className="bg-orange-50 border border-orange-200 rounded-lg p-3 text-center">
-                          <p className="text-xs text-orange-600 font-semibold uppercase">Grade C</p>
-                          <p className="text-xl font-bold text-orange-800 mt-1">
-                            {(parseFloat(sharePercent) / 100 * batch.cKg).toFixed(0)} kg
-                          </p>
-                        </div>
-                      </div>
-
-                      {/* Earnings breakdown */}
-                      {batch.aaPricePerKg > 0 && (
-                        <div className="border border-gray-100 rounded-lg overflow-hidden">
-                          <table className="w-full text-xs">
-                            <thead className="bg-gray-50">
-                              <tr>
-                                <th className="px-3 py-2 text-left text-gray-500">Grade</th>
-                                <th className="px-3 py-2 text-right text-gray-500">Price/kg</th>
-                                <th className="px-3 py-2 text-right text-gray-500">Batch Total</th>
-                                <th className="px-3 py-2 text-right text-gray-500">Your Share</th>
-                              </tr>
-                            </thead>
-                            <tbody className="divide-y divide-gray-50">
-                              <tr>
-                                <td className="px-3 py-2 font-medium">AA</td>
-                                <td className="px-3 py-2 text-right">KES {batch.aaPricePerKg}</td>
-                                <td className="px-3 py-2 text-right">KES {(batch.aaKg * batch.aaPricePerKg).toFixed(0)}</td>
-                                <td className="px-3 py-2 text-right font-semibold text-coop-700">KES {myAA.toFixed(0)}</td>
-                              </tr>
-                              <tr>
-                                <td className="px-3 py-2 font-medium">AB</td>
-                                <td className="px-3 py-2 text-right">KES {batch.abPricePerKg}</td>
-                                <td className="px-3 py-2 text-right">KES {(batch.abKg * batch.abPricePerKg).toFixed(0)}</td>
-                                <td className="px-3 py-2 text-right font-semibold text-coop-700">KES {myAB.toFixed(0)}</td>
-                              </tr>
-                              <tr>
-                                <td className="px-3 py-2 font-medium">C</td>
-                                <td className="px-3 py-2 text-right">KES {batch.cPricePerKg}</td>
-                                <td className="px-3 py-2 text-right">KES {(batch.cKg * batch.cPricePerKg).toFixed(0)}</td>
-                                <td className="px-3 py-2 text-right font-semibold text-coop-700">KES {myC.toFixed(0)}</td>
-                              </tr>
-                            </tbody>
-                          </table>
-                          <div className="flex justify-between items-center px-3 py-2 bg-coop-50 border-t border-coop-100">
-                            <span className="text-xs text-gray-500">Combined gross from this batch</span>
-                            <span className="text-sm font-bold text-coop-700">KES {myGross.toFixed(0)}</span>
-                          </div>
-                        </div>
-                      )}
+                      <p className="text-xs text-gray-500 uppercase tracking-wide">Total Cherry</p>
+                      <p className="text-xl font-bold text-gray-900">{batch.totalCherryKg?.toLocaleString() || 0} <span className="text-sm font-normal text-gray-500">kg</span></p>
                     </div>
-                  ) : (
-                    <div className="flex items-center justify-center bg-gray-50 rounded-xl">
-                      <div className="text-center py-6">
-                        <span className="text-2xl">⏳</span>
-                        <p className="text-sm text-gray-400 mt-2">Awaiting grading</p>
-                        <p className="text-xs text-gray-300">Grade split will appear after processing</p>
-                      </div>
+                    <div>
+                      <p className="text-xs text-gray-500 uppercase tracking-wide">Open Date</p>
+                      <p className="text-base font-medium text-gray-700">{formatDate(batch.openedAt)}</p>
                     </div>
-                  )}
+                    <div>
+                      <p className="text-xs text-gray-500 uppercase tracking-wide">Close Date</p>
+                      <p className="text-base font-medium text-gray-700">{formatDate(batch.closedAt) || '—'}</p>
+                    </div>
+                  </div>
                 </div>
               </div>
-            </div>
-          ))}
+            )
+          })}
         </div>
       )}
     </div>
-  );
+  )
 }

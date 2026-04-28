@@ -1,8 +1,10 @@
 const express = require('express');
 const router = express.Router();
 const auth = require('../middleware/auth');
-const { getCoopDailyStats } = require('../controllers/stats.controller');
+const { getCoopDailyStats, getMonthlyStats, getPurchasedBatches } = require('../controllers/stats.controller');
 
-router.get('/:seasonID', auth, getCoopDailyStats);
+router.get('/daily/:seasonID',   auth, getCoopDailyStats);
+router.get('/monthly/:seasonID', auth, getMonthlyStats);
+router.get('/purchased',         auth, getPurchasedBatches);
 
 module.exports = router;

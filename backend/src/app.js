@@ -15,6 +15,7 @@ const purchaseRoutes   = require('./routes/purchase.routes');
 const loanRoutes       = require('./routes/loan.routes');
 const settlementRoutes = require('./routes/settlement.routes');
 const statsRoutes      = require('./routes/stats.routes');
+const auditRoutes      = require('./routes/audit.routes');
 const errorHandler     = require('./middleware/errorHandler');
 
 const app = express();
@@ -35,9 +36,9 @@ app.use('/api/purchases',  purchaseRoutes);
 app.use('/api/loans',      loanRoutes);
 app.use('/api/settlement', settlementRoutes);
 app.use('/api/stats',      statsRoutes);
+app.use('/api/audit',      auditRoutes);
 
 app.get('/health', (req, res) => res.json({ status: 'ok' }));
-
 app.use(errorHandler);
 
 module.exports = app;

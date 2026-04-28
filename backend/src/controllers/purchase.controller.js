@@ -30,4 +30,11 @@ async function confirmDeliveryReceipt(req, res, next) {
   } catch (err) { next(err); }
 }
 
-module.exports = { getAvailableBatches, submitPurchaseOffer, triggerPayment, confirmDeliveryReceipt };
+async function getPurchasedBatches(req, res, next) {
+  try {
+    const result = await evaluateTx(req.user.mspId, 'GetPurchasedBatches');
+    res.json(result || []);
+  } catch (err) { next(err); }
+}
+
+module.exports = { getAvailableBatches, submitPurchaseOffer, triggerPayment, confirmDeliveryReceipt, getPurchasedBatches };
